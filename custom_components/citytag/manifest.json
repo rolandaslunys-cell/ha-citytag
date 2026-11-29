@@ -1,0 +1,9 @@
+﻿{
+  "domain": "citytag",
+  "name": "CityTag Pakabukai",
+  "version": "1.0.0",
+  "documentation": "https://yuminstall.top",
+  "requirements": ["pycryptodome"],
+  "codeowners": ["@rolan"],
+  "iot_class": "cloud_polling"
+}

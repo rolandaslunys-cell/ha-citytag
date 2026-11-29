@@ -1,0 +1,131 @@
+﻿<!DOCTYPE html>
+<html lang="lt">
+<head>
+    <meta charset="UTF-8">
+    <title>Mano CityTag Keliones</title>
+    <link rel="stylesheet" href="leaflet.css" />
+    <style>
+        body { font-family: Arial, sans-serif; margin: 0; display: flex; flex-direction: column; height: 100vh; }
+        #controls { padding: 12px 20px; background: #1e293b; color: white; display: flex; gap: 15px; align-items: center; flex-wrap: wrap; }
+        select, input, button { padding: 6px 10px; border-radius: 5px; border: none; font-size: 14px; }
+        button { background: #3b82f6; color: white; cursor: pointer; font-weight: bold; }
+        button:hover { background: #2563eb; }
+        #map { flex-grow: 1; width: 100%; }
+        .tag-badge {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            width: 28px;
+            height: 28px;
+            border-radius: 50%;
+            color: white;
+            font-weight: bold;
+            font-size: 15px;
+            border: 3px solid white;
+            box-shadow: 0 2px 6px rgba(0,0,0,0.45);
+        }
+    </style>
+</head>
+<body>
+
+<div id="controls">
+    <strong>Pakabukas:</strong>
+    <select id="tagSelect"></select>
+
+    <strong>Data:</strong>
+    <input type="date" id="dateSelect">
+
+    <button onclick="atnaujintiZemelapi()">Rodyti marsruta</button>
+    <span id="infoText" style="margin-left:auto; font-size:13px; color:#cbd5e1;"></span>
+</div>
+
+<div id="map"></div>
+
+<script src="leaflet.js"></script>
+<script>
+    const map = L.map('map').setView([50.80, -1.09], 12);
+    const tileUrl = "https://" + "tile.openstreetmap.org/{z}/{x}/{y}.png";
+    L.tileLayer(tileUrl, { attribution: '© OpenStreetMap' }).addTo(map);
+
+    let allData = {};
+    let layerGroup = L.layerGroup().addTo(map);
+
+    document.getElementById('dateSelect').valueAsDate = new Date();
+
+    function atnaujintiZemelapi() {
+        layerGroup.clearLayers();
+        const selectedSn = document.getElementById('tagSelect').value;
+        const selectedDate = document.getElementById('dateSelect').value;
+        const colors = ['#ef4444', '#3b82f6', '#10b981', '#f59e0b'];
+        let colorIdx = 0;
+        let bounds = new Array();
+        let totalPoints = 0;
+
+        for (const [sn, info] of Object.entries(allData)) {
+            if (selectedSn !== 'ALL' && selectedSn !== sn) continue;
+
+            const color = colors[colorIdx % colors.length];
+            colorIdx++;
+
+            const dayPoints = info.points.filter(p => !selectedDate || (p.time && p.time.startsWith(selectedDate)) || (p.checked_at && p.checked_at.startsWith(selectedDate)));
+            const latlngs = dayPoints.map(p => [p.lat, p.lng]);
+
+            if (latlngs.length > 0) {
+                L.polyline(latlngs, { color: color, weight: 4 }).addTo(layerGroup);
+                dayPoints.forEach((p, idx) => {
+                    const isLast = (idx === dayPoints.length - 1);
+                    const pirmaRaide = (info.name || "?").trim().charAt(0).toUpperCase();
+                    let marker;
+
+                    if (isLast) {
+                        const icon = L.divIcon({
+                            className: '',
+                            html: `<div class="tag-badge" style="background:${color};">${pirmaRaide}</div>`,
+                            iconSize: new Array(34, 34),
+                            iconAnchor: new Array(17, 17)
+                        });
+                        marker = L.marker([p.lat, p.lng], { icon: icon }).addTo(layerGroup);
+                    } else {
+                        marker = L.circleMarker([p.lat, p.lng], {
+                            radius: 5,
+                            color: color,
+                            fillColor: color,
+                            fillOpacity: 0.9
+                        }).addTo(layerGroup);
+                    }
+
+                    marker.bindPopup(`<b>${info.name}</b><br>Laikas: ${p.time}<br>Baterija: ${p.battery ?? '?'}%`);
+                    bounds.push([p.lat, p.lng]);
+                    totalPoints++;
+                });
+            }
+        }
+
+        document.getElementById('infoText').textContent = `Rasta tasku siai dienai: ${totalPoints}`;
+        if (bounds.length > 0) {
+            map.fitBounds(bounds, { padding: new Array(40, 40) });
+        }
+    }
+
+    async function ikrautiDuomenis() {
+        try {
+            const resp = await fetch('keliones.json?t=' + Date.now());
+            allData = await resp.json();
+            const select = document.getElementById('tagSelect');
+            select.innerHTML = '<option value="ALL">Visi 4 pakabukai</option>';
+            for (const [sn, info] of Object.entries(allData)) {
+                const opt = document.createElement('option');
+                opt.value = sn;
+                opt.textContent = `${info.name} (${sn})`;
+                select.appendChild(opt);
+            }
+            atnaujintiZemelapi();
+        } catch (e) {
+            document.getElementById('infoText').textContent = "Klaida kraunant keliones.json";
+        }
+    }
+
+    ikrautiDuomenis();
+</script>
+</body>
+</html>
